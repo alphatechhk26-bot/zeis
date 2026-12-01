@@ -974,14 +974,14 @@ export async function createTeacher(input: z.infer<typeof teacherSchema>) {
     const userId = authData.user.id;
     let creationError: string | null = null;
     try {
-      const { error: profileError } = await context.db.from('profiles').insert({
+      const { error: profileError } = await adminClient.from('profiles').upsert({
         id: userId,
         full_name: value.fullName,
         role: 'teacher',
         school_id: context.schoolId,
-      });
+      }, { onConflict: 'id' });
       if (profileError) throw new Error(`Could not create teacher profile: ${profileError.message}`);
-      const { error: teacherError } = await context.db.from('teachers').insert({
+      const { error: teacherError } = await adminClient.from('teachers').insert({
         id: userId,
         school_id: context.schoolId,
         employee_id: value.employeeId || null,
@@ -1215,15 +1215,15 @@ export async function createStudent(input: z.infer<typeof studentSchema>) {
     let creationError: string | null = null;
     let createdEnrollmentId: string | null = null;
     try {
-      const { error: profileError } = await context.db.from('profiles').insert({
+      const { error: profileError } = await adminClient.from('profiles').upsert({
         id: userId,
         full_name: value.fullName,
         role: 'student',
         school_id: context.schoolId,
-      });
+      }, { onConflict: 'id' });
       if (profileError) throw new Error(`Could not create student profile: ${profileError.message}`);
 
-      const { error: studentError } = await context.db.from('students').insert({
+      const { error: studentError } = await adminClient.from('students').insert({
         id: userId,
         school_id: context.schoolId,
         admission_number: value.admissionNumber,
@@ -1232,7 +1232,7 @@ export async function createStudent(input: z.infer<typeof studentSchema>) {
       });
       if (studentError) throw new Error(`Could not create student record: ${studentError.message}`);
 
-      const { data: enrollment, error: enrollmentError } = await context.db
+      const { data: enrollment, error: enrollmentError } = await adminClient
         .from('student_enrollments')
         .insert({
           student_id: userId,
