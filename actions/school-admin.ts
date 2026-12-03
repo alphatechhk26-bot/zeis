@@ -838,9 +838,10 @@ export async function assignTeacherToClassSubject(input: z.infer<typeof teacherA
       .maybeSingle();
     if (classSubjectError) throw new Error(`Could not check class subject: ${classSubjectError.message}`);
 
+    const adminClient = createAdminClient();
     let newClassSubjectId: string | null = null;
     if (!classSubject) {
-      const { data: newClassSubject, error } = await context.db
+      const { data: newClassSubject, error } = await adminClient
         .from('class_subjects')
         .insert({
           class_id: value.classId,
@@ -855,7 +856,7 @@ export async function assignTeacherToClassSubject(input: z.infer<typeof teacherA
       newClassSubjectId = newClassSubject.id;
     }
 
-    const { data, error } = await context.db
+    const { data, error } = await adminClient
       .from('teacher_assignments')
       .insert({
         teacher_id: value.teacherId,
@@ -867,7 +868,7 @@ export async function assignTeacherToClassSubject(input: z.infer<typeof teacherA
       .single();
     if (error) {
       if (newClassSubjectId) {
-        const { error: rollbackError } = await context.db
+        const { error: rollbackError } = await adminClient
           .from('class_subjects')
           .delete()
           .eq('id', newClassSubjectId);
@@ -901,19 +902,29 @@ export async function deleteTeacherAssignment(input: z.infer<typeof idSchema>) {
       getSubject(context, assignment.subject_id),
       getAcademicYear(context, assignment.academic_year_id),
     ]);
-    const { data: deleted, error } = await context.db
-      .from('teacher_assignments')
-      .delete()
-      .eq('id', id)
-      .eq('teacher_id', assignment.teacher_id)
-      .eq('class_id', assignment.class_id)
-      .select('id')
-      .maybeSingle();
-    throwDatabaseError(error, 'Could not remove teacher assignment');
-    if (!deleted) throw new Error('Teacher assignment not found in your school.');
-    revalidatePath(classesPath);
-    revalidatePath(teachersPath);
-    return { id };
+ const adminClient = createAdminClient();
+
+const { data: deleted, error } = await adminClient
+  .from('teacher_assignments')
+  .delete()
+  .eq('id', id)
+  .eq('teacher_id', assignment.teacher_id)
+  .eq('class_id', assignment.class_id)
+  .eq('subject_id', assignment.subject_id)
+  .eq('academic_year_id', assignment.academic_year_id)
+  .select('id')
+  .maybeSingle();
+
+throwDatabaseError(error, 'Could not remove teacher assignment');
+
+if (!deleted) {
+  throw new Error('Teacher assignment not found in your school.');
+}
+
+revalidatePath(classesPath);
+revalidatePath(teachersPath);
+
+return { id };
   });
 }
 
